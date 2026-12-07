@@ -38,6 +38,7 @@ class MmsStorageTest {
         assumeTrue("needs the default SMS role", app.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS))
         runBlocking {
             c.db.conversations().allKeys().forEach { c.repository.deleteConversation(it) }
+            c.db.conversations().clear() // a filed conversation keeps an empty, hidden row; drop it
             c.provider.delete(c.provider.allIds().orEmpty())
             c.mmsProvider.delete(c.mmsProvider.allIds().orEmpty())
             c.settings.update { it.copy(ownNumber = me) }

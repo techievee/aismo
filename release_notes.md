@@ -4,6 +4,22 @@ The public "What's new" text for each Play release, plus the internal release na
 console. The notes must stay under 500 characters per language. A new section is added at the
 top for every release.
 
+## 0.7.6
+
+**Release name (console):** 0.7.6
+
+**Play release notes:**
+
+<en-GB>
+When you file a sender under a category, that choice now sticks: if you delete that thread, the sender's next message still lands where you filed it, instead of being sorted again from scratch. The name under the icon is now aismo SMS, so searching for SMS in your app drawer finds the app. Everything stays on your phone - no account, no ads, no internet permission.
+</en-GB>
+<en-AU>
+When you file a sender under a category, that choice now sticks: if you delete that thread, the sender's next message still lands where you filed it, instead of being sorted again from scratch. The name under the icon is now aismo SMS, so searching for SMS in your app drawer finds the app. Everything stays on your phone - no account, no ads, no internet permission.
+</en-AU>
+<en-IN>
+When you file a sender under a category, that choice now sticks: if you delete that thread, the sender's next message still lands where you filed it, instead of being sorted again from scratch. The name under the icon is now aismo SMS, so searching for SMS in your app drawer finds the app. Everything stays on your phone - no account, no ads, no internet permission.
+</en-IN>
+
 ## 0.7.5
 
 **Release name (console):** 0.7.5

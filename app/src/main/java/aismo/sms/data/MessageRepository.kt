@@ -414,11 +414,14 @@ class MessageRepository(
 
     private suspend fun recompute(key: String) {
         val newest = messages.newestIn(key)
+        val existing = conversations.get(key)
         if (newest == null) {
-            conversations.delete(key)
+            // The last message is gone. A category the user filed by hand is kept as an empty, hidden row
+            // (the queries only show conversations with messages) so the filing survives until the sender
+            // writes again; anything else is discarded with its thread.
+            if (existing != null && existing.categoryLocked) conversations.upsert(emptyRemnant(existing)) else conversations.delete(key)
             return
         }
-        val existing = conversations.get(key)
         val category = if (existing?.categoryLocked == true) existing.category else voteCategory(key)
         val phone = ConversationKeys.isPhoneNumber(newest.address)
         val group = ConversationKeys.isGroup(newest.address)
@@ -459,6 +462,12 @@ class MessageRepository(
         }
     }
 
+    /** The hidden state of a filed conversation whose last message was deleted; it reappears when the sender writes. */
+    private fun emptyRemnant(c: ConversationEntity) = c.copy(
+        latestMessageId = 0, latestBody = "", latestDate = 0, latestType = 0, latestAttachmentCount = 0,
+        unreadCount = 0, messageCount = 0, needsReview = false,
+    )
+
     /**
      * Conversation category from the sender's recent incoming mail. OTPs and spam do not outvote
      * a sender's regular category, so a bank's login codes do not turn its thread into "OTP".
@@ -476,11 +485,17 @@ class MessageRepository(
         return if (recent.any { it == SmsCategory.OTP.key }) SmsCategory.OTP.key else SmsCategory.SPAM.key
     }
 
+    /**
+     * Files the conversation under the category the user chose. The choice lives on the conversation
+     * itself, which outlives an empty thread: when the last message is deleted the filed row is kept
+     * (hidden) instead of dropped, so the next message from the sender lands back in the chosen category.
+     */
     suspend fun setConversationCategory(key: String, category: String) = db.withTransaction {
         conversations.lockCategory(key, category)
         messages.setCategoryForConversation(key, category)
     }
 
+    /** Gives the category back to the automatic parser. */
     suspend fun unlockConversationCategory(key: String) = db.withTransaction {
         conversations.get(key)?.let { conversations.upsert(it.copy(categoryLocked = false)) }
         recompute(key)
@@ -533,7 +548,8 @@ class MessageRepository(
         deleteFromProviders(ids)
         db.withTransaction {
             removeLocal(ids)
-            conversations.delete(key)
+            // A filing the user made outlives the delete (removeLocal kept its hidden row); unfile first to forget it.
+            if (conversations.get(key)?.categoryLocked != true) conversations.delete(key)
         }
     }
 

@@ -27,6 +27,7 @@ class OrganizerFlowsTest {
         assumeTrue("needs the default SMS role", app.getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_SMS))
         runBlocking {
             c.db.conversations().allKeys().forEach { c.repository.deleteConversation(it) }
+            c.db.conversations().clear() // a filed conversation keeps an empty, hidden row; drop it
             c.provider.delete(c.provider.allIds().orEmpty())
             c.db.config().allRules().forEach { c.db.config().deleteRule(it.id) }
             c.repository.syncRecent()

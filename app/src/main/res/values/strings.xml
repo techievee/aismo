@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">aismo: AI SMS Manager</string>
-    <!-- The name under the icon on the home screen, short enough not to be cut off. -->
-    <string name="launcher_name">aismo</string>
+    <!-- The name under the icon on the home screen. It carries "SMS" because drawer search matches only this
+         label, so searching "sms" finds the app. -->
+    <string name="launcher_name">aismo SMS</string>
 
     <string name="channel_messages">Messages</string>
     <string name="channel_otp">One-time codes</string>

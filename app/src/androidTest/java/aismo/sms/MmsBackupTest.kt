@@ -47,6 +47,8 @@ class MmsBackupTest {
 
     private suspend fun wipe() {
         c.db.conversations().allKeys().forEach { c.repository.deleteConversation(it) }
+        c.db.conversations().clear() // a filed conversation keeps an empty, hidden row; a fresh phone has none
+        c.db.config().allRules().forEach { c.db.config().deleteRule(it.id) }
         c.provider.delete(c.provider.allIds().orEmpty())
         c.mmsProvider.delete(c.mmsProvider.allIds().orEmpty())
         c.repository.syncRecent()

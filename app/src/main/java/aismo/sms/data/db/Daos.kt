@@ -136,16 +136,18 @@ interface ConversationDao {
     @Query("DELETE FROM conversations WHERE `key` = :key")
     suspend fun delete(key: String)
 
-    @Query("SELECT * FROM conversations WHERE isBlocked = 0 ORDER BY isPinned DESC, latestDate DESC")
+    // `messageCount > 0`: a filed conversation whose last message was deleted keeps an empty, hidden
+    // row so the filing survives; it must stay out of the lists and badges until the sender writes again.
+    @Query("SELECT * FROM conversations WHERE isBlocked = 0 AND messageCount > 0 ORDER BY isPinned DESC, latestDate DESC")
     fun observeAll(): Flow<List<ConversationEntity>>
 
-    @Query("SELECT * FROM conversations WHERE isBlocked = 0 AND category = :category ORDER BY isPinned DESC, latestDate DESC")
+    @Query("SELECT * FROM conversations WHERE isBlocked = 0 AND category = :category AND messageCount > 0 ORDER BY isPinned DESC, latestDate DESC")
     fun observeByCategory(category: String): Flow<List<ConversationEntity>>
 
-    @Query("SELECT * FROM conversations WHERE isBlocked = 1 ORDER BY latestDate DESC")
+    @Query("SELECT * FROM conversations WHERE isBlocked = 1 AND messageCount > 0 ORDER BY latestDate DESC")
     fun observeBlocked(): Flow<List<ConversationEntity>>
 
-    @Query("SELECT category, COUNT(*) AS conversations, SUM(unreadCount) AS unread FROM conversations WHERE isBlocked = 0 GROUP BY category")
+    @Query("SELECT category, COUNT(*) AS conversations, SUM(unreadCount) AS unread FROM conversations WHERE isBlocked = 0 AND messageCount > 0 GROUP BY category")
     fun observeCategoryStats(): Flow<List<CategoryStat>>
 
     @Query("UPDATE conversations SET isBlocked = :blocked WHERE `key` = :key")
@@ -167,7 +169,7 @@ interface ConversationDao {
     suspend fun keysIn(category: String): List<String>
 
     /** What the weekly spam reminder reports: spam conversations that are not blocked, and the messages in them. */
-    @Query("SELECT COUNT(*) AS conversations, COALESCE(SUM(messageCount), 0) AS messages FROM conversations WHERE isBlocked = 0 AND category = 'spam'")
+    @Query("SELECT COUNT(*) AS conversations, COALESCE(SUM(messageCount), 0) AS messages FROM conversations WHERE isBlocked = 0 AND category = 'spam' AND messageCount > 0")
     suspend fun spamTotals(): SpamTotals
 
     @Query("DELETE FROM conversations")
