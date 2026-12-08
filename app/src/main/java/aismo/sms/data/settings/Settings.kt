@@ -88,6 +88,8 @@ data class AppSettings(
     val smartSearch: Boolean = true,
     /** The order of the category bar in the inbox, as the user arranged it; empty means the natural order. */
     val categoryOrder: List<String> = emptyList(),
+    /** The category the inbox opens on every start of the app; empty means All. A secured one stays locked on start. */
+    val defaultCategory: String = "",
     /** Categories whose incoming messages never raise a notification. */
     val mutedCategories: Set<String> = emptySet(),
     /** Categories left out of the inbox's category bar. Their messages also no longer appear under All. */
@@ -154,6 +156,7 @@ class SettingsRepository(private val context: Context) {
         val backupIncludeMms = booleanPreferencesKey("backup_include_mms")
         val smartSearch = booleanPreferencesKey("smart_search")
         val categoryOrder = stringPreferencesKey("category_order")
+        val defaultCategory = stringPreferencesKey("default_category")
         val mutedCategories = stringSetPreferencesKey("muted_categories")
         val spamReviewReminder = booleanPreferencesKey("spam_review_reminder")
         val sendDelaySeconds = intPreferencesKey("send_delay_seconds")
@@ -205,6 +208,7 @@ class SettingsRepository(private val context: Context) {
             backupIncludeMms = p[K.backupIncludeMms] ?: d.backupIncludeMms,
             smartSearch = p[K.smartSearch] ?: d.smartSearch,
             categoryOrder = p[K.categoryOrder]?.split(',')?.filter { it.isNotBlank() } ?: d.categoryOrder,
+            defaultCategory = p[K.defaultCategory] ?: d.defaultCategory,
             mutedCategories = p[K.mutedCategories] ?: d.mutedCategories,
             spamReviewReminder = p[K.spamReviewReminder] ?: d.spamReviewReminder,
             sendDelaySeconds = SendDelay.normalise(p[K.sendDelaySeconds] ?: d.sendDelaySeconds),
@@ -255,6 +259,7 @@ class SettingsRepository(private val context: Context) {
             p[K.backupIncludeMms] = next.backupIncludeMms
             p[K.smartSearch] = next.smartSearch
             p[K.categoryOrder] = next.categoryOrder.joinToString(",")
+            p[K.defaultCategory] = next.defaultCategory
             p[K.mutedCategories] = next.mutedCategories
             p[K.spamReviewReminder] = next.spamReviewReminder
             p[K.sendDelaySeconds] = SendDelay.normalise(next.sendDelaySeconds)

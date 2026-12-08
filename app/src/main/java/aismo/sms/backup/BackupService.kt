@@ -96,7 +96,7 @@ class BackupService(
                         s.palette.key, s.pureBlack, s.hiddenCategories.toList(), s.sendDelaySeconds,
                         s.translateEnabled, s.translateTargetLang,
                         s.securedCategories.toList(), s.unlockWindowMinutes, s.unlockMethod.key,
-                        s.groupSmsAndMms,
+                        s.groupSmsAndMms, s.defaultCategory,
                     ),
                 )
                 db.config().categories().forEach { w.json(CategoryRecord(it.key, it.name, it.icon)) }
@@ -309,6 +309,7 @@ class BackupService(
                             unlockWindowMinutes = r.unlockWindowMinutes ?: it.unlockWindowMinutes,
                             unlockMethod = UnlockMethod.fromKey(r.unlockMethod) ?: it.unlockMethod,
                             groupSmsAndMms = r.groupSmsAndMms ?: it.groupSmsAndMms,
+                            defaultCategory = r.defaultCategory ?: it.defaultCategory,
                         )
                     }
                     settingsRestored = true

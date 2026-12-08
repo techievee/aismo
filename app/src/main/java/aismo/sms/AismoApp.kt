@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -116,6 +117,12 @@ class AppContainer(context: Context) {
     /** A category the inbox should show next (set when a notification asks for one), cleared once the inbox has taken it. */
     val requestedCategory = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
+    /**
+     * True while the app is in the foreground; flipped by the process-lifecycle observer in [AismoApp], so it is
+     * current no matter which screen is showing. A fresh start of the process begins true.
+     */
+    val foregrounded = MutableStateFlow(true)
+
     val embedder by lazy { OnnxTextEmbedder(app) }
     val semanticIndex by lazy { SemanticIndex(db, embedder) }
     val vault by lazy { KeystoreVault(app) }
@@ -198,11 +205,20 @@ class AismoApp : Application() {
         }
         Workers.schedule(this)
         observeProvider()
-        // A held message must not wait where nobody can undo it: when the app leaves the screen it goes out.
+        // A held message must not wait where nobody can undo it: when the app leaves the screen it goes out. And an
+        // unlock of the secured categories must not survive the app going to the background either: it re-locks, so
+        // every close and reopen asks for the fingerprint or the PIN again.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             // The unlock window is measured, not counted: a phone that slept past it is locked again on return.
-            override fun onStart(owner: LifecycleOwner) = container.security.recheck()
-            override fun onStop(owner: LifecycleOwner) = container.sendHold.flushAll()
+            override fun onStart(owner: LifecycleOwner) {
+                container.security.recheck()
+                container.foregrounded.value = true
+            }
+            override fun onStop(owner: LifecycleOwner) {
+                container.sendHold.flushAll()
+                container.security.lock()
+                container.foregrounded.value = false
+            }
         })
     }
 

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -75,6 +76,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -97,6 +100,7 @@ import aismo.sms.domain.translate.LanguageGuesser
 import aismo.sms.telephony.NotificationCenter
 import aismo.sms.ui.theme.categoryColor
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -147,13 +151,26 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
     // Replying is the full-screen composing case too: the status bar gets out of the way, but the navigation bar stays.
     ImmersiveWhileVisible()
     val isDefault = remember { context.isDefaultSmsApp() }
+    val c0 = context.container
+    // A thread in a secured category shows nothing until the fingerprint or the PIN opens it: an unlock must never
+    // survive the app going to the background, so the gate re-appears on every start of the app. The settings are
+    // read before the first frame, as MainActivity does for the theme, so a plain thread is not flashed through the
+    // gate for a moment, while a secured one shows it from the first frame.
+    val appSettings by c0.settings.settings.collectAsStateWithLifecycle(initialValue = remember { runBlocking { c0.settings.current() } })
+    val unlocked by c0.security.unlocked.collectAsStateWithLifecycle()
+    val locked = remember(appSettings, unlocked, conversation?.category) {
+        c0.security.isLocked(appSettings, conversation?.category.orEmpty())
+    }
+    var unlocking by remember { mutableStateOf(false) }
 
-    DisposableEffect(key) {
-        vm.onShown()
+    // A locked thread is not "shown" until it is opened: no read mark and no swallowed notification, nothing that
+    // pretends the messages were seen.
+    DisposableEffect(key, locked) {
+        if (locked) vm.onHidden() else vm.onShown()
         onDispose { vm.onHidden() }
     }
-    // New mail arriving while the thread is open is read straight away.
-    LaunchedEffect(messages.firstOrNull()?.id) { if ((conversation?.unreadCount ?: 0) > 0) vm.onShown() }
+    // New mail arriving while the thread is open is read straight away, once the thread is actually visible.
+    LaunchedEffect(messages.firstOrNull()?.id) { if (!locked && (conversation?.unreadCount ?: 0) > 0) vm.onShown() }
 
     var menuOpen by remember { mutableStateOf(false) }
     var categoryDialog by remember { mutableStateOf(false) }
@@ -208,11 +225,26 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
             )
         },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().imePadding()) {
+        // While locked the content stays composed (its state is kept) but is hidden from screen readers as well.
+        Column(
+            Modifier.padding(padding).fillMaxSize().imePadding()
+                .then(if (locked) Modifier.semantics { this[SemanticsProperties.HideFromAccessibility] = Unit } else Modifier),
+        ) {
             val listState = rememberLazyListState()
             LaunchedEffect(listState.layoutInfo.totalItemsCount, listState.canScrollForward) {
                 val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
                 if (messages.size >= 60 && last >= messages.size - 5) vm.loadMore()
+            }
+            // The default list anchor keeps the last visible message in place when the list changes, which
+            // leaves a just-sent message below the bottom edge until the user scrolls; instead, follow new
+            // messages while the user is at the bottom, and leave them alone while they read history.
+            var stickToBottom by remember { mutableStateOf(true) }
+            val firstVisible = listState.firstVisibleItemIndex
+            LaunchedEffect(firstVisible) {
+                stickToBottom = firstVisible == 0
+            }
+            LaunchedEffect(messages.firstOrNull()?.id) {
+                if (stickToBottom) listState.animateScrollToItem(0)
             }
             val newestOutgoingIndex = remember(messages) { messages.indexOfFirst { it.type != Telephony.Sms.MESSAGE_TYPE_INBOX } }
             LazyColumn(
@@ -286,6 +318,18 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
             }
             RephraseSheet(rephrase, draft, context = rephraseContext, onUse = { vm.draft.value = it }, onOpenSettings = onOpenSettings)
         }
+        // The locked gate covers everything: the messages and the composer stay composed underneath, but are not
+        // visible or reachable until the fingerprint or the PIN opens them.
+        if (locked) {
+            Box(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("This message is in a locked category", style = MaterialTheme.typography.titleMedium)
+                    Text("Unlock with your fingerprint or your PIN to read it.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = { unlocking = true }) { Text("Unlock") }
+                }
+            }
+        }
     }
 
     actionTarget?.let { m ->
@@ -334,6 +378,9 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
             confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteConversation(); onBack() }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
+    }
+    if (unlocking) {
+        SecurityPromptDialog(onUnlock = { unlocking = false }, onDismiss = { unlocking = false })
     }
 }
 

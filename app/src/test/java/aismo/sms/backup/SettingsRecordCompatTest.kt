@@ -92,4 +92,15 @@ class SettingsRecordCompatTest {
         assertEquals(true, (BackupFormat.decodeRecord(BackupFormat.encodeRecord(record(true))) as SettingsRecord).groupSmsAndMms)
         assertEquals("an explicit false must not decode as absent", false, (BackupFormat.decodeRecord(BackupFormat.encodeRecord(record(false))) as SettingsRecord).groupSmsAndMms)
     }
+
+    @Test fun anOlderRecordHasNoDefaultCategory() {
+        assertNull((BackupFormat.decodeRecord(oldJson.toByteArray()) as SettingsRecord).defaultCategory)
+    }
+
+    @Test fun theDefaultCategoryRoundTripsAndAnEmptyOneMeansAll() {
+        fun record(v: String?) = SettingsRecord(0, false, true, false, 24, false, true, true, false, true, true, true, defaultCategory = v)
+        assertEquals("finance", (BackupFormat.decodeRecord(BackupFormat.encodeRecord(record("finance"))) as SettingsRecord).defaultCategory)
+        assertEquals("", (BackupFormat.decodeRecord(BackupFormat.encodeRecord(record(""))) as SettingsRecord).defaultCategory)
+        assertNull((BackupFormat.decodeRecord(BackupFormat.encodeRecord(record(null))) as SettingsRecord).defaultCategory)
+    }
 }

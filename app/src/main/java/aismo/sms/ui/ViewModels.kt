@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.transformLatest
@@ -55,6 +56,17 @@ import java.util.UUID
 
 private const val STOP_TIMEOUT = 5_000L
 
+/**
+ * The category the inbox opens with: a notification's request beats the user's default, and a locked one resolves
+ * to All (null), so its messages stay hidden until the user unlocks it from the bar.
+ */
+internal fun initialCategory(requested: String?, default: String, isLocked: (String) -> Boolean): String? = when {
+    requested != null -> if (isLocked(requested)) null else requested
+    default.isEmpty() -> null
+    isLocked(default) -> null
+    else -> default
+}
+
 class InboxViewModel(private val c: AppContainer) : ViewModel() {
     /** Null means the "All" view. */
     val selectedCategory = MutableStateFlow<String?>(null)
@@ -88,15 +100,18 @@ class InboxViewModel(private val c: AppContainer) : ViewModel() {
     fun select(category: String?) { selectedCategory.value = category }
 
     init {
-        // A notification can ask for a category (the weekly spam review opens Spam); take the request once. A request
-        // for a locked category is dropped back to All: its messages stay hidden until it is unlocked.
+        // The inbox's opening category is decided in one place so the two triggers cannot race: the app opening, or
+        // coming back to the front after the screen went off or the app was closed (where the secured lock has just
+        // re-engaged), opens the user's default category, and a request from a notification beats it.
+        val reevaluate = Channel<Unit>(Channel.CONFLATED)
+        viewModelScope.launch { c.foregrounded.filter { it }.collect { reevaluate.trySend(Unit) } }
+        viewModelScope.launch { c.requestedCategory.filter { it != null }.collect { reevaluate.trySend(Unit) } }
         viewModelScope.launch {
-            c.requestedCategory.collect { requested ->
-                if (requested != null) {
-                    val s = c.settings.current()
-                    if (c.security.isLocked(s, requested)) Unit else selectedCategory.value = requested
-                    c.requestedCategory.value = null
-                }
+            for (event in reevaluate) {
+                val s = c.settings.current()
+                val requested = c.requestedCategory.value
+                if (requested != null) c.requestedCategory.value = null
+                selectedCategory.value = initialCategory(requested, s.defaultCategory) { c.security.isLocked(s, it) }
             }
         }
     }
@@ -416,6 +431,11 @@ class OrganizerViewModel(private val c: AppContainer) : ViewModel() {
         c.settings.update { it.copy(hiddenCategories = if (hidden) it.hiddenCategories + key else it.hiddenCategories - key) }
     }
 
+    /** The category the inbox opens on every start of the app; empty means All. */
+    fun setDefaultCategory(key: String) = viewModelScope.launch {
+        c.settings.update { it.copy(defaultCategory = key) }
+    }
+
     /**
      * Locks (or unlocks) a category behind the fingerprint/PIN gate. Independent of the hidden toggle: a category may
      * be both hidden and locked. An open unlock window is left alone: other categories may still be secured.
@@ -449,6 +469,7 @@ class OrganizerViewModel(private val c: AppContainer) : ViewModel() {
         c.db.conversations().allKeys().forEach { k ->
             if (c.db.conversations().get(k)?.category == key) c.repository.unlockConversationCategory(k)
         }
+        c.settings.update { if (it.defaultCategory == key) it.copy(defaultCategory = "") else it }
     }
 
     fun reapply() = viewModelScope.launch {

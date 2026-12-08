@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.GppMaybe
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.AllInbox
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -416,6 +417,7 @@ fun CategoryOrderScreen(onBack: () -> Unit) {
     val unlocked by c.security.unlocked.collectAsStateWithLifecycle()
     val methods = remember(s) { c.security.availableMethods(s) }
     var unlocking by remember { mutableStateOf(false) }
+    var defaultDialog by remember { mutableStateOf(false) }
     // The enablement menu asks for the fingerprint or the PIN; while the window runs, the page re-opens itself.
     val gated = methods.isNotEmpty() && !unlocked
     val labels = remember(custom) { SmsCategory.entries.associate { it.key to it.label } + custom.associate { it.key to it.name } }
@@ -440,6 +442,19 @@ fun CategoryOrderScreen(onBack: () -> Unit) {
                             "Hiding and locking are separate, so a category can be both.",
                         Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                item {
+                    val default = s.defaultCategory
+                    val defaultLabel = if (default.isEmpty()) "All" else labels[default] ?: default
+                    ListItem(
+                        modifier = Modifier.fillMaxWidth().clickable { defaultDialog = true },
+                        leadingContent = { Icon(Icons.Filled.AllInbox, contentDescription = null) },
+                        headlineContent = { Text("Open on start", fontWeight = FontWeight.Medium) },
+                        supportingContent = {
+                            Text("The inbox shows $defaultLabel every time the app opens. If it is locked, it asks for your fingerprint or your PIN first.")
+                        },
+                    )
+                    HorizontalDivider()
                 }
                 itemsIndexed(order, key = { _, key -> key }) { index, key ->
                     val name = labels[key] ?: key
@@ -486,6 +501,15 @@ fun CategoryOrderScreen(onBack: () -> Unit) {
     }
     if (unlocking) {
         SecurityPromptDialog(onUnlock = { unlocking = false }, onDismiss = { unlocking = false })
+    }
+    if (defaultDialog) {
+        val keys = listOf("") + order
+        ChoiceDialog(
+            "Open on start",
+            keys.map { if (it.isEmpty()) "All" else labels[it] ?: it },
+            (if (s.defaultCategory.isEmpty()) 0 else 1 + order.indexOfFirst { it == s.defaultCategory }).coerceAtLeast(0),
+            { i -> vm.setDefaultCategory(keys[i]) },
+        ) { defaultDialog = false }
     }
 }
 

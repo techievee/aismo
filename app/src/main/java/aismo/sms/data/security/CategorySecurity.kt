@@ -68,8 +68,9 @@ object PinCrypto {
 }
 
 /**
- * Owns whether the secured categories are unlocked. The unlock is in memory only, so a restart of the app (or of the
- * process) locks them again; nothing about it is persisted. [unlock] keeps them open for the caller's window, a second
+ * Owns whether the secured categories are unlocked. The unlock is in memory only: nothing about it is persisted, a
+ * restart of the process locks it again, and the app locks it once more the moment it leaves the screen, so a closed
+ * app always asks for the fingerprint or the PIN again. [unlock] keeps it open for the caller's window, a second
  * unlock restarts it, and [recheck] re-locks an expired window when the app comes back to the foreground.
  */
 class CategorySecurity(

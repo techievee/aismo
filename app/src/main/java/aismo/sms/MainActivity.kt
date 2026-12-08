@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,6 +43,7 @@ import aismo.sms.ui.RulesScreen
 import aismo.sms.ui.SearchScreen
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import aismo.sms.domain.guide.Guide
@@ -204,8 +206,14 @@ private fun AppNav(pending: MutableState<Intent?>) {
 
     LaunchedEffect(pending.value) {
         val intent = pending.value ?: return@LaunchedEffect
-        if (start == Routes.ONBOARDING) return@LaunchedEffect
-        handleIntent(nav, intent, context.container)
+        val container = context.container
+        // The start destination above was chosen when the process launched, so it is not a reliable gate here:
+        // onboarding can finish while the app is open, or the app can be opened with a link before it is done.
+        // A request that arrives early is held until the onboarding is over instead of being dropped.
+        if (!container.settings.current().onboardingDone) {
+            container.settings.settings.first { it.onboardingDone }
+        }
+        handleIntent(nav, intent, container)
         pending.value = null
     }
 
@@ -316,21 +324,46 @@ private fun AppNav(pending: MutableState<Intent?>) {
 
 /** Routes notification taps, `sms:` links and shared text to the right screen. */
 private fun handleIntent(nav: NavHostController, intent: Intent, container: AppContainer) {
-    val key = intent.getStringExtra(Actions.EXTRA_KEY)
-    val category = intent.getStringExtra(Actions.EXTRA_CATEGORY)
-    when {
-        key != null -> nav.navigate(Routes.thread(key))
-        category != null -> {
-            container.requestedCategory.value = category
-            nav.navigate(Routes.INBOX) { popUpTo(Routes.INBOX) { inclusive = false }; launchSingleTop = true }
+    try {
+        val key = intent.getStringExtra(Actions.EXTRA_KEY)
+        val category = intent.getStringExtra(Actions.EXTRA_CATEGORY)
+        when {
+            key != null -> nav.navigate(Routes.thread(key))
+            category != null -> {
+                container.requestedCategory.value = category
+                nav.navigate(Routes.INBOX) { popUpTo(Routes.INBOX) { inclusive = false }; launchSingleTop = true }
+            }
+            intent.action == Intent.ACTION_SEND && intent.type == "text/plain" ->
+                nav.navigate(Routes.new(body = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()))
+            intent.data?.scheme in setOf("sms", "smsto", "mms", "mmsto") -> {
+                val (to, encodedBody) = parseSmsUri(intent.data.toString(), intent.getStringExtra("sms_body").orEmpty())
+                nav.navigate(Routes.new(to, runCatching { Uri.decode(encodedBody) }.getOrDefault(encodedBody)))
+            }
         }
-        intent.action == Intent.ACTION_SEND && intent.type == "text/plain" ->
-            nav.navigate(Routes.new(body = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()))
-        intent.data?.scheme in setOf("sms", "smsto", "mms", "mmsto") -> {
-            val data = intent.data!!
-            val to = data.schemeSpecificPart.substringBefore('?')
-            val body = data.getQueryParameter("body") ?: intent.getStringExtra("sms_body").orEmpty()
-            nav.navigate(Routes.new(to, body))
-        }
+    } catch (e: Exception) {
+        // The intent comes from another app (dialer, web page, share sheet) and can be malformed;
+        // a deep link must not crash the app, so fall back to the inbox.
+        Log.w("TsoSms", "could not route ${intent.action} ${intent.data}", e)
+        nav.navigate(Routes.INBOX) { popUpTo(Routes.INBOX) { inclusive = false }; launchSingleTop = true }
     }
+}
+
+/**
+ * The number and any pre-filled body from a `sms:`/`smsto:`/`mms:`/`mmsto:` URI; the body comes
+ * back still percent-encoded, so the caller decodes it.
+ *
+ * Dialers send the number as an *opaque* URI (`smsto:+61411000001`: the scheme-specific part does
+ * not start with `/`), and [Uri.getQueryParameter] throws on opaque URIs, so the optional
+ * `?body=...` is split out of the raw string instead. The rarer hierarchical form
+ * (`smsto:/+61411000001`) normalizes to the same thing.
+ */
+internal fun parseSmsUri(uri: String, smsBody: String): Pair<String, String> {
+    val raw = uri.substringAfter(':').substringBefore('#').trim().removePrefix("/")
+    val to = raw.substringBefore('?')
+    val body = raw.substringAfter('?', missingDelimiterValue = "")
+        .split('&')
+        .firstOrNull { it.startsWith("body=", ignoreCase = true) }
+        ?.substringAfter('=', missingDelimiterValue = "")
+        ?: smsBody
+    return to to body
 }

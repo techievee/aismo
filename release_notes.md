@@ -4,6 +4,22 @@ The public "What's new" text for each Play release, plus the internal release na
 console. The notes must stay under 500 characters per language. A new section is added at the
 top for every release.
 
+## 0.7.7
+
+**Release name (console):** 0.7.7
+
+**Play release notes:**
+
+<en-GB>
+Locked categories now re-lock every time you close the app and ask for your fingerprint or PIN again, whether you open them from the inbox or from a notification. The inbox can open on the category you choose instead of All, set under Inbox categories. Dialer messages open your reply with the number and text already filled in, and the list no longer jumps while you read older messages. Everything stays on your phone - no account, no ads, no internet permission.
+</en-GB>
+<en-AU>
+Locked categories now re-lock every time you close the app and ask for your fingerprint or PIN again, whether you open them from the inbox or from a notification. The inbox can open on the category you choose instead of All, set under Inbox categories. Dialer messages open your reply with the number and text already filled in, and the list no longer jumps while you read older messages. Everything stays on your phone - no account, no ads, no internet permission.
+</en-AU>
+<en-IN>
+Locked categories now re-lock every time you close the app and ask for your fingerprint or PIN again, whether you open them from the inbox or from a notification. The inbox can open on the category you choose instead of All, set under Inbox categories. Dialer messages open your reply with the number and text already filled in, and the list no longer jumps while you read older messages. Everything stays on your phone - no account, no ads, no internet permission.
+</en-IN>
+
 ## 0.7.6
 
 **Release name (console):** 0.7.6

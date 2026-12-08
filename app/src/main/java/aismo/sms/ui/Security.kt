@@ -71,7 +71,7 @@ fun SecurityPromptDialog(onUnlock: () -> Unit, onDismiss: () -> Unit) {
             // the fallback to the PIN when there is one, a plain cancel when there is not.
             val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Unlock")
-                .setSubtitle("Your locked categories open for ${s.unlockWindowMinutes} minute${if (s.unlockWindowMinutes == 1) "" else "s"} after this.")
+                .setSubtitle("Your locked categories stay open for up to ${s.unlockWindowMinutes} minute${if (s.unlockWindowMinutes == 1) "" else "s"} while the app is open; it re-locks if you leave it.")
                 .setConfirmationRequired(false)
                 .setNegativeButtonText(if (UnlockMethod.PIN in methods) "Use PIN instead" else "Cancel")
                 .build()
@@ -155,7 +155,7 @@ fun SecuritySection(s: AppSettings) {
             when {
                 s.securedCategories.isEmpty() -> "Nothing is locked yet; lock a category under Inbox categories"
                 !hasPin && !hasFingerprint -> "No way to unlock right now; set a PIN"
-                else -> "Opens the locked categories; they stay open for ${s.unlockWindowMinutes} minutes"
+                else -> "Opens the locked categories; they stay open for up to ${s.unlockWindowMinutes} minutes while the app is open"
             },
         ) { if (hasPin || hasFingerprint) unlocking = true else pinDialog = false }
         NavRow(Icons.Filled.Key, accent, "PIN", if (hasPin) "Set" else "Not set") {
