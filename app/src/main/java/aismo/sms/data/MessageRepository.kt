@@ -18,6 +18,7 @@ import aismo.sms.data.db.TransactionEntity
 import aismo.sms.data.db.TranslationEntity
 import aismo.sms.data.mms.MmsProvider
 import aismo.sms.data.mms.OwnNumbers
+import aismo.sms.data.mms.isOwnEcho
 import aismo.sms.data.mms.attachmentKind
 import aismo.sms.data.mms.toRaw
 import aismo.sms.data.settings.SettingsRepository
@@ -96,7 +97,38 @@ class MessageRepository(
             val newestMms = mms.readNewest(window)
             if (newestMms.isNotEmpty()) ingest(mmsToRaw(newestMms.reversed()))
             reconcileDeletions()
+            cleanOwnEchoes()
         }
+    }
+
+    /**
+     * One-time sweep for copies of the user's own sent messages that already sit in the provider's inbox:
+     * an MMSC re-delivers a group message to every member, and some networks return a delivery echo, and
+     * an older version of the app stored such a copy as if it were received. New copies are blocked at the
+     * door (the push, the download and [mmsToRaw] all reject an inbox row sent by one of the user's own
+     * numbers); this removes the ones that got in before that.
+     */
+    private suspend fun cleanOwnEchoes() {
+        if (settings.echoCleanupVersion() >= ECHO_CLEANUP_VERSION) return
+        val own = ownNumbers.keys(settings.current().ownNumber)
+        // Until one of the user's own numbers is known, an echo cannot be recognised; retry on the
+        // next sync instead of stamping the version and skipping the sweep forever.
+        if (own.isEmpty()) return
+        for (row in mms.readNewest(ECHO_CLEANUP_SCAN)) {
+            if (!row.isOwnEcho(own)) continue
+            android.util.Log.i("TsoSync", "removed a stored copy of our own message from ${row.from} (row ${row.rawId})")
+            mms.delete(listOf(row.rawId))
+            removeLocal(listOf(MessageIds.mms(row.rawId)))
+        }
+        // The same echo can arrive as an ordinary text, stored before the deliver guard existed.
+        for (r in provider.readNewest(ECHO_CLEANUP_SCAN)) {
+            if (r.type != 0) continue // inbox only
+            if (r.address.isBlank() || ConversationKeys.of(r.address) !in own) continue
+            android.util.Log.i("TsoSync", "removed a stored copy of our own text from ${r.address} (row ${r.id})")
+            provider.delete(listOf(r.id))
+            removeLocal(listOf(r.id))
+        }
+        settings.setEchoCleanupVersion(ECHO_CLEANUP_VERSION)
     }
 
     private suspend fun reconcileDeletions() {
@@ -141,7 +173,9 @@ class MessageRepository(
     private suspend fun mmsToRaw(rows: List<aismo.sms.data.mms.StoredMms>): List<RawSms> {
         if (rows.isEmpty()) return emptyList()
         val own = ownNumbers.keys(settings.current().ownNumber)
-        return rows.filter { it.box != 3 }.map { it.toRaw(if (it.isNotification) emptyList() else mms.parts(it.rawId), own) }
+        // An inbox row whose sender is one of the user's own numbers is a copy of their own sent message
+        // (an MMSC echo), not mail for them: it is not indexed.
+        return rows.filter { it.box != 3 && !it.isOwnEcho(own) }.map { it.toRaw(if (it.isNotification) emptyList() else mms.parts(it.rawId), own) }
     }
 
     /** Re-parses messages written by an older parser revision, in small batches. */
@@ -292,6 +326,7 @@ class MessageRepository(
 
     private suspend fun ingest(raws: List<RawSms>, forceParse: Boolean = false, keyHints: Map<Long, String> = emptyMap()): List<IngestedMessage> {
         if (raws.isEmpty()) return emptyList()
+        val ownKeys = ownNumbers.keys(settings.current().ownNumber)
         val rules = db.config().enabledRules().map { UserRule(it.senderContains, it.bodyContains, it.categoryKey, it.merchant) }
         // A picture message takes the MMS form of its key only while SMS and MMS are kept in separate threads.
         val grouped = settings.current().groupSmsAndMms
@@ -305,6 +340,9 @@ class MessageRepository(
 
         for (r in raws) {
             if (r.type == 3) continue // drafts live only in the provider
+            // An inbox text whose sender is one of the user's own numbers is their own message echoed
+            // back, not mail for them; MMS copies of this kind are filtered out of [mmsToRaw].
+            if (!MessageIds.isMms(r.id) && r.type == 0 && r.address.isNotBlank() && ConversationKeys.of(r.address) in ownKeys) continue
             // A not-yet-stored row goes where it was sent from; a row the index already knows keeps its conversation.
             val key = keyHints[r.id]?.takeIf { existing[r.id] == null } ?: ConversationKeys.of(r.address, MessageIds.isMms(r.id) && !grouped)
             keys += key
@@ -613,5 +651,8 @@ class MessageRepository(
         private const val BATCH = 500
         private const val MMS_BATCH = 100
         private const val SPAM_INCIDENT_SCORE = 55
+        /** Bump to re-run the one-time sweep for stored copies of the user's own messages. */
+        const val ECHO_CLEANUP_VERSION = 1
+        private const val ECHO_CLEANUP_SCAN = 500
     }
 }

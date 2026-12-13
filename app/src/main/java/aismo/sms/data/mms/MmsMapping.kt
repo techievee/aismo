@@ -26,6 +26,15 @@ private fun StoredPart.isBody() = mime.equals("text/plain", ignoreCase = true)
 private fun StoredPart.isAttachment() = !isBody() && !mime.equals("application/smil", ignoreCase = true)
 
 /**
+ * A copy of the user's own sent message can arrive as an "incoming" MMS: an MMSC re-delivers a group
+ * message to every member, and some networks return a delivery echo of what was just sent. The copy's
+ * sender is one of the user's own numbers (the send request asks the MMSC to fill it in), so such a row
+ * is never mail for the user and must not be indexed as received.
+ */
+fun StoredMms.isOwnEcho(ownKeys: Set<String>): Boolean =
+    box == Mms.MESSAGE_BOX_INBOX && from != null && ConversationKeys.of(from) in ownKeys
+
+/**
  * Turns a provider MMS row into the common message shape. The conversation address is the other
  * participant, or all of them (comma-separated) for a group; [ownKeys] removes the user's own numbers.
  */

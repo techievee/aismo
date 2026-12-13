@@ -7,6 +7,7 @@ import android.content.Intent
 import android.provider.Telephony.Mms
 import android.telephony.SmsManager
 import android.telephony.TelephonyManager
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import aismo.sms.data.IngestedMessage
@@ -61,6 +62,12 @@ class MmsEngine(
             val tid = pdu.transactionId ?: return@withContext
             if (pdu.contentLocation.isNullOrBlank()) return@withContext
             if (db.mmsDownloads().byTransaction(tid) != null) return@withContext // the network re-sent the same notification
+            // A message whose sender is one of the user's own numbers is a copy of their own sent message
+            // (an MMSC echo), not mail for them: no placeholder, no download.
+            if (pdu.from != null && ConversationKeys.of(pdu.from.value) in ownNumbers.keys(settings.current().ownNumber)) {
+                Log.i(TAG, "dropping an incoming copy of our own message (tid=$tid)")
+                return@withContext
+            }
 
             val raw = mms.insertNotification(pdu, subId, System.currentTimeMillis())
             if (raw < 0) return@withContext
@@ -120,6 +127,14 @@ class MmsEngine(
                 return@withContext
             }
             val own = ownNumbers.keys(settings.current().ownNumber)
+            if (pdu.from != null && ConversationKeys.of(pdu.from.value) in own) {
+                // A copy of the user's own message (an MMSC echo). Acknowledge it so the MMSC stops
+                // re-notifying, and drop the "downloading" placeholder it would have replaced.
+                Log.i(TAG, "dropping a downloaded copy of our own message from ${pdu.from?.value}")
+                acknowledge(d, MmsStatus.RETRIEVED)
+                repository.deleteMessages(listOf(messageId))
+                return@withContext
+            }
             val others = (listOfNotNull(pdu.from) + pdu.to + pdu.cc).map { it.value }.filter { ConversationKeys.of(it) !in own }.toSet()
             val raw = mms.insertRetrieved(pdu, d.subId, System.currentTimeMillis(), others)
             if (raw < 0) {
@@ -291,6 +306,7 @@ class MmsEngine(
     }
 
     companion object {
+        const val TAG = "TsoMms"
         const val EXTRA_MESSAGE_ID = "mms_message_id"
         const val EXTRA_PATH = "mms_file"
         const val ACTION_DOWNLOADED = "aismo.sms.action.MMS_DOWNLOADED"

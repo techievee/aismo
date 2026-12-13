@@ -86,7 +86,7 @@ class AppContainer(context: Context) {
     val sender by lazy { SmsSender(app, provider, repository, settings) }
     val incoming by lazy {
         IncomingProcessor(
-            provider, repository, contacts, settings, notifications, finance,
+            provider, repository, contacts, settings, notifications, finance, ownNumbers,
             onNewMessages = { Workers.scheduleEmbedding(app) },
             onTranslate = { m -> scope.launch { translateIncoming(m) } },
         )

@@ -4,6 +4,22 @@ The public "What's new" text for each Play release, plus the internal release na
 console. The notes must stay under 500 characters per language. A new section is added at the
 top for every release.
 
+## 0.7.8
+
+**Release name (console):** 0.7.8
+
+**Play release notes:**
+
+<en-GB>
+The rare case where a copy of a message you had just sent would come back to you as a new message is now fixed: anything sent from your own number is no longer stored, and copies saved before this update are cleaned up automatically. Everything stays on your phone - no account, no ads, no internet permission.
+</en-GB>
+<en-AU>
+The rare case where a copy of a message you had just sent would come back to you as a new message is now fixed: anything sent from your own number is no longer stored, and copies saved before this update are cleaned up automatically. Everything stays on your phone - no account, no ads, no internet permission.
+</en-AU>
+<en-IN>
+The rare case where a copy of a message you had just sent would come back to you as a new message is now fixed: anything sent from your own number is no longer stored, and copies saved before this update are cleaned up automatically. Everything stays on your phone - no account, no ads, no internet permission.
+</en-IN>
+
 ## 0.7.7
 
 **Release name (console):** 0.7.7

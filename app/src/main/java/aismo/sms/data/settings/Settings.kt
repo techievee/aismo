@@ -169,6 +169,7 @@ class SettingsRepository(private val context: Context) {
         val parserVersionApplied = intPreferencesKey("parser_version_applied")
         val mmsKeyVersion = intPreferencesKey("mms_key_version")
         val groupingApplied = booleanPreferencesKey("grouping_applied")
+        val echoCleanupVersion = intPreferencesKey("echo_cleanup_version")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -281,4 +282,6 @@ class SettingsRepository(private val context: Context) {
     /** Whether the stored keys already match the group/separate choice (false until the first migration ran). */
     suspend fun groupingApplied(): Boolean = context.dataStore.data.first()[K.groupingApplied] ?: false
     suspend fun setGroupingApplied(v: Boolean) = context.dataStore.edit { it[K.groupingApplied] = v }.let { }
+    suspend fun echoCleanupVersion(): Int = context.dataStore.data.first()[K.echoCleanupVersion] ?: 0
+    suspend fun setEchoCleanupVersion(v: Int) = context.dataStore.edit { it[K.echoCleanupVersion] = v }.let { }
 }

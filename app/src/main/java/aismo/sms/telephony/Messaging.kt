@@ -20,6 +20,7 @@ import aismo.sms.R
 import aismo.sms.container
 import aismo.sms.data.IngestedMessage
 import aismo.sms.data.MessageRepository
+import aismo.sms.data.mms.OwnNumbers
 import aismo.sms.data.settings.SettingsRepository
 import aismo.sms.data.sms.ContactDirectory
 import aismo.sms.data.sms.SmsProvider
@@ -166,10 +167,14 @@ class IncomingProcessor(
     private val settings: SettingsRepository,
     private val notifications: NotificationCenter,
     private val finance: FinanceService,
+    private val ownNumbers: OwnNumbers,
     private val onNewMessages: () -> Unit = {},
     private val onTranslate: (IngestedMessage) -> Unit = {},
 ) {
     suspend fun handle(address: String, body: String, date: Long, dateSent: Long, subId: Int) {
+        // An SMS from one of the user's own numbers is their own message echoed back (a send-to-self
+        // transfer or a network copy), not mail for them.
+        if (address.isNotBlank() && ConversationKeys.of(address) in ownNumbers.keys(settings.current().ownNumber)) return
         val id = provider.insertIncoming(address, body, date, dateSent, subId)
         if (id < 0) return
         notifyFor(repository.refresh(listOf(id)))
