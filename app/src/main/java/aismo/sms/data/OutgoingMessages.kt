@@ -56,10 +56,21 @@ class OutgoingMessages(
         )
     }
 
-    fun routeFor(recipientCount: Int, hasAttachments: Boolean, text: String, rules: ConversionRules): SendRoute = when {
-        hasAttachments || recipientCount > 1 -> SendRoute.MMS
-        LongTextPolicy.shouldConvert(text, rules) -> SendRoute.MMS_LONG_TEXT
-        else -> SendRoute.SMS
+    fun routeFor(recipientCount: Int, hasAttachments: Boolean, text: String, rules: ConversionRules): SendRoute =
+        Companion.routeFor(recipientCount, hasAttachments, text, rules)
+
+    companion object {
+        /**
+         * The pure routing decision: a reply goes out as an ordinary SMS unless the content asks for
+         * more — an attachment (a picture becomes an MMS) or a text long enough to convert, whatever
+         * the thread it is sent from. A reply in a combined SMS/MMS thread therefore stays a cheap
+         * SMS while it is just words.
+         */
+        fun routeFor(recipientCount: Int, hasAttachments: Boolean, text: String, rules: ConversionRules): SendRoute = when {
+            hasAttachments || recipientCount > 1 -> SendRoute.MMS
+            LongTextPolicy.shouldConvert(text, rules) -> SendRoute.MMS_LONG_TEXT
+            else -> SendRoute.SMS
+        }
     }
 
     /**

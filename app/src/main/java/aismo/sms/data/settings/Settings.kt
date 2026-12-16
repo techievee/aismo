@@ -75,7 +75,7 @@ data class AppSettings(
      * Whether SMS and MMS from the same sender share one thread. Off (the default) keeps them in separate
      * threads, one `p:`-keyed and one `m:`-keyed per sender; on, both live under the plain key.
      */
-    val groupSmsAndMms: Boolean = false,
+    val groupSmsAndMms: Boolean = true,
     /** Your own number, used to tell you apart from the other people in a group MMS. Blank means auto-detect. */
     val ownNumber: String = "",
     /** Send texts longer than the threshold as one MMS instead of a chain of SMS segments. */

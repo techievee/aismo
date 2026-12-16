@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -86,6 +87,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import aismo.sms.R
 import aismo.sms.container
@@ -96,6 +98,7 @@ import aismo.sms.data.db.MessageEntity
 import aismo.sms.data.db.TranslationEntity
 import aismo.sms.domain.SmsCategory
 import aismo.sms.domain.parser.TxnKind
+import aismo.sms.domain.reaction.Reaction
 import aismo.sms.domain.translate.LanguageGuesser
 import aismo.sms.telephony.NotificationCenter
 import aismo.sms.ui.theme.categoryColor
@@ -109,6 +112,14 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
     val vm = containerViewModel(key = "thread:$key") { ThreadViewModel(it, key) }
     val conversation by vm.conversation.collectAsStateWithLifecycle()
     val messages by vm.messages.collectAsStateWithLifecycle()
+    // A message that is only the other side's reaction to another one is not shown as its own bubble;
+    // its emoji is rendered at the bottom of the message it reacts to.
+    val visible = remember(messages) { messages.filter { it.reactionTargetId == null } }
+    val reactionsByTarget = remember(messages) {
+        messages.filter { it.reactionTargetId != null && it.reaction != null }
+            .groupBy { it.reactionTargetId!! }
+            .mapValues { (_, stubs) -> stubs.mapNotNull { it.reaction } }
+    }
     val facts by vm.facts.collectAsStateWithLifecycle()
     val quickReplies by vm.quickReplies.collectAsStateWithLifecycle()
     val draft by vm.draft.collectAsStateWithLifecycle()
@@ -133,9 +144,9 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
     // conversation. The count comes from Settings (0 to 10); the list is newest first, so it is read back into
     // order; each line is capped so a chatty thread cannot push a small model's context window over the edge.
     val rephraseContextMessages by vm.rephraseContextMessages.collectAsStateWithLifecycle()
-    val rephraseContext = remember(messages, rephraseContextMessages) {
-        if (messages.isEmpty() || rephraseContextMessages == 0) null
-        else messages.take(rephraseContextMessages).reversed().mapNotNull { m ->
+    val rephraseContext = remember(visible, rephraseContextMessages) {
+        if (visible.isEmpty() || rephraseContextMessages == 0) null
+        else visible.take(rephraseContextMessages).reversed().mapNotNull { m ->
             val body = m.body.replace('\n', ' ').trim()
             if (body.isEmpty()) null
             else (if (m.type == Telephony.Sms.MESSAGE_TYPE_INBOX) "Them" else "You") + ": " + body.take(120)
@@ -176,6 +187,7 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
     var categoryDialog by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<MessageEntity?>(null) }
+    var reactionTarget by remember { mutableStateOf<MessageEntity?>(null) }
     var translateTarget by remember { mutableStateOf<MessageEntity?>(null) }
 
     Scaffold(
@@ -233,7 +245,7 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
             val listState = rememberLazyListState()
             LaunchedEffect(listState.layoutInfo.totalItemsCount, listState.canScrollForward) {
                 val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                if (messages.size >= 60 && last >= messages.size - 5) vm.loadMore()
+                if (visible.size >= 60 && last >= visible.size - 5) vm.loadMore()
             }
             // The default list anchor keeps the last visible message in place when the list changes, which
             // leaves a just-sent message below the bottom edge until the user scrolls; instead, follow new
@@ -243,10 +255,10 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
             LaunchedEffect(firstVisible) {
                 stickToBottom = firstVisible == 0
             }
-            LaunchedEffect(messages.firstOrNull()?.id) {
+            LaunchedEffect(visible.firstOrNull()?.id) {
                 if (stickToBottom) listState.animateScrollToItem(0)
             }
-            val newestOutgoingIndex = remember(messages) { messages.indexOfFirst { it.type != Telephony.Sms.MESSAGE_TYPE_INBOX } }
+            val newestOutgoingIndex = remember(visible) { visible.indexOfFirst { it.type != Telephony.Sms.MESSAGE_TYPE_INBOX } }
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
@@ -254,7 +266,7 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                itemsIndexed(messages, key = { _, m -> m.id }) { index, m ->
+                itemsIndexed(visible, key = { _, m -> m.id }) { index, m ->
                     Column {
                         MessageBubble(
                             m = m,
@@ -264,10 +276,13 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
                             attachments = facts.attachments[m.id].orEmpty(),
                             translations = translations[m.id].orEmpty(),
                             download = facts.downloads[m.id],
+                            reactions = m.reaction?.let { listOf(it) }.orEmpty() + reactionsByTarget[m.id].orEmpty(),
                             onOpenAttachment = openAttachment,
                             onDownload = { vm.download(m.id) },
                             onSendAsText = if (m.isMms && m.type == Telephony.Sms.MESSAGE_TYPE_FAILED && m.attachmentCount == 0 && !isGroup && m.body.isNotBlank()) { { vm.resendAsText(m.id) } } else null,
-                            onLongClick = { actionTarget = m },
+                            // Reactions are offered for the other side's messages only; long-pressing one of the
+                            // user's own goes straight to the full actions menu.
+                            onLongClick = { if (m.type == Telephony.Sms.MESSAGE_TYPE_INBOX) reactionTarget = m else actionTarget = m },
                             onCopyOtp = { code ->
                                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("code", code))
                                 Toast.makeText(context, "Code copied", Toast.LENGTH_SHORT).show()
@@ -276,11 +291,20 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
                             onRetry = { vm.resend(m.id) },
                         )
                     }
-                    if (index == messages.lastIndex || !sameDay(m.date, messages[index + 1].date)) DayHeader(formatDay(m.date))
+                    if (index == visible.lastIndex || !sameDay(m.date, visible[index + 1].date)) DayHeader(formatDay(m.date))
                 }
             }
 
             held?.let { HeldSendBanner(it, onUndo = vm::undoHeld, onSendNow = vm::sendHeldNow) }
+
+            // The quick reactions a long-press offers: tap one to apply (or remove) it, "more" opens the full actions.
+            reactionTarget?.let { target ->
+                ReactionBar(
+                    current = target.reaction,
+                    onPick = { emoji -> vm.reaction(target.id, if (target.reaction == emoji) null else emoji); reactionTarget = null },
+                    onMore = { actionTarget = target; reactionTarget = null },
+                )
+            }
 
             if (quickReplies.isNotEmpty() && canReply) {
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -406,6 +430,7 @@ private fun MessageBubble(
     attachments: List<AttachmentEntity>,
     translations: List<TranslationEntity>,
     download: MmsDownloadEntity?,
+    reactions: List<String>,
     onOpenAttachment: (AttachmentEntity) -> Unit,
     onDownload: () -> Unit,
     onSendAsText: (() -> Unit)?,
@@ -416,41 +441,67 @@ private fun MessageBubble(
     val incoming = m.type == Telephony.Sms.MESSAGE_TYPE_INBOX
     val failed = m.type == Telephony.Sms.MESSAGE_TYPE_FAILED
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (incoming) Alignment.Start else Alignment.End) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = when {
-                failed -> MaterialTheme.colorScheme.errorContainer
-                incoming -> MaterialTheme.colorScheme.surfaceVariant
-                else -> MaterialTheme.colorScheme.primaryContainer
-            },
-            modifier = Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = onLongClick),
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (download != null) {
-                    PendingMmsContent(m, download, onDownload)
-                } else {
-                    m.subject?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-                    if (attachments.isNotEmpty()) AttachmentContent(attachments, onOpenAttachment)
-                    val text = if (m.subject != null && m.body.startsWith(m.subject + "\n")) m.body.removePrefix(m.subject + "\n") else if (m.body == m.subject) "" else m.body
-                    if (text.isNotBlank()) Text(linkified(text), style = MaterialTheme.typography.bodyLarge)
-                    TranslationBlock(translations)
+        // The reaction circles overhang the bubble's bottom edge; when it has any, the bubble gets extra
+        // room below it so the circles never touch the status line, the day header or the next message.
+        Box(Modifier.padding(bottom = if (reactions.isNotEmpty()) 12.dp else 0.dp)) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = when {
+                    failed -> MaterialTheme.colorScheme.errorContainer
+                    incoming -> MaterialTheme.colorScheme.surfaceVariant
+                    else -> MaterialTheme.colorScheme.primaryContainer
+                },
+                modifier = Modifier.widthIn(max = 300.dp).combinedClickable(onClick = {}, onLongClick = onLongClick),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (download != null) {
+                        PendingMmsContent(m, download, onDownload)
+                    } else {
+                        m.subject?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+                        if (attachments.isNotEmpty()) AttachmentContent(attachments, onOpenAttachment)
+                        val text = if (m.subject != null && m.body.startsWith(m.subject + "\n")) m.body.removePrefix(m.subject + "\n") else if (m.body == m.subject) "" else m.body
+                        if (text.isNotBlank()) Text(linkified(text), style = MaterialTheme.typography.bodyLarge)
+                        TranslationBlock(translations)
+                    }
+                    if (otp != null) AssistChip(onClick = { onCopyOtp(otp) }, label = { Text("Copy code $otp") })
+                    transaction?.let { t ->
+                        if (t.kind != TxnKind.OTHER.name) {
+                            val sign = if (t.kind == TxnKind.DEBIT.name) "−" else "+"
+                            Text(
+                                sign + NotificationCenter.formatMoney(t.amountMinor, t.currency) + (t.merchant?.let { " · $it" } ?: ""),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (t.kind == TxnKind.DEBIT.name) MaterialTheme.colorScheme.error else categoryColor(SmsCategory.FINANCE.key),
+                            )
+                        }
+                    }
+                    Text(
+                        formatTime(m.date) + (if (m.isStarred) "  ★" else ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                if (otp != null) AssistChip(onClick = { onCopyOtp(otp) }, label = { Text("Copy code $otp") })
-                transaction?.let { t ->
-                    if (t.kind != TxnKind.OTHER.name) {
-                        val sign = if (t.kind == TxnKind.DEBIT.name) "−" else "+"
-                        Text(
-                            sign + NotificationCenter.formatMoney(t.amountMinor, t.currency) + (t.merchant?.let { " · $it" } ?: ""),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (t.kind == TxnKind.DEBIT.name) MaterialTheme.colorScheme.error else categoryColor(SmsCategory.FINANCE.key),
-                        )
+            }
+            // The reactions this message has received and the one the user applied: a row of small circles
+            // sitting on the bottom-right corner of the bubble, overlapping its border.
+            if (reactions.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset(x = 10.dp, y = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    reactions.forEach { emoji ->
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.size(24.dp),
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(emoji, fontSize = 14.sp)
+                            }
+                        }
                     }
                 }
-                Text(
-                    formatTime(m.date) + (if (m.isStarred) "  ★" else ""),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
         val status = when {
@@ -596,6 +647,36 @@ private fun MessageActions(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
+}
+
+/** The quick reactions a long-press offers: tap one to apply (or remove) it, the last button opens the full actions. */
+@Composable
+private fun ReactionBar(current: String?, onPick: (String) -> Unit, onMore: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Reaction.EMOJI.forEach { emoji ->
+            Surface(
+                shape = CircleShape,
+                color = if (current == emoji) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(42.dp).clickable(onClick = { onPick(emoji) }),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(emoji, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.size(42.dp).clickable(onClick = onMore)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.MoreVert, "More actions")
+            }
+        }
+    }
 }
 
 @Composable

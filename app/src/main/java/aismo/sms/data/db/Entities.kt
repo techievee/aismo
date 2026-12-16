@@ -35,6 +35,13 @@ data class MessageEntity(
     /** Kind of the first attachment (image, video, audio, contact, file); null for plain texts. */
     val mediaKind: String? = null,
     @ColumnInfo(defaultValue = "0") val attachmentCount: Int = 0,
+    /** The emoji the user reacted to this message with; null for none. */
+    val reaction: String? = null,
+    /**
+     * Set when this message is the other side's reaction to a message of the conversation: it is not
+     * shown as its own bubble, and [reaction] is rendered at the bottom of the target message.
+     */
+    val reactionTargetId: Long? = null,
 ) {
     val isMms: Boolean get() = MessageIds.isMms(id)
 }

@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MessageEmbeddingEntity::class,
         TranslationEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 abstract class AismoDatabase : RoomDatabase() {
@@ -97,9 +97,17 @@ abstract class AismoDatabase : RoomDatabase() {
             }
         }
 
+        /** Reactions: an emoji the user applied to a message, and a message that is only a reaction to another. */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN reaction TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN reactionTargetId INTEGER")
+            }
+        }
+
         fun create(context: Context): AismoDatabase =
             Room.databaseBuilder(context.applicationContext, AismoDatabase::class.java, "aismo.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
 
         fun inMemory(context: Context): AismoDatabase =

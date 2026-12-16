@@ -339,6 +339,9 @@ class ThreadViewModel(private val c: AppContainer, val key: String) : ViewModel(
         if (!ok) notice.value = "Couldn't delete the message"
     }
     fun star(id: Long, starred: Boolean) = viewModelScope.launch { c.repository.setStarred(id, starred) }
+
+    /** Applies the chosen emoji reaction to a message, or removes it when the same one is chosen again. */
+    fun reaction(id: Long, emoji: String?) = viewModelScope.launch { c.repository.setReaction(id, emoji) }
     fun markUnread() = viewModelScope.launch { c.repository.markConversationUnread(key) }
     fun mute(muted: Boolean) = viewModelScope.launch { c.repository.setMuted(key, muted) }
     fun pin(pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(key, pinned) }

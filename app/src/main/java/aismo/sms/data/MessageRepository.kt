@@ -1,5 +1,7 @@
 package aismo.sms.data
 
+import android.provider.Telephony.Mms
+import android.provider.Telephony.Sms
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -31,7 +33,20 @@ import aismo.sms.domain.parser.ParsedSms
 import aismo.sms.domain.parser.SenderBrands
 import aismo.sms.domain.parser.SmsParser
 import aismo.sms.domain.parser.UserRule
+import aismo.sms.domain.reaction.Reaction
 import aismo.sms.domain.translate.Language
+
+/** What an incoming message that looks like a reaction turns into. */
+private sealed interface ReactionStub {
+    /** Not a reaction at all. */
+    data object None : ReactionStub
+
+    /** A reaction to one of the user's own messages: not shown anywhere. */
+    data object Discard : ReactionStub
+
+    /** A reaction that attaches its emoji to the other side's message [targetId]. */
+    data class Attach(val emoji: String, val targetId: Long) : ReactionStub
+}
 
 /** A freshly stored incoming message with what the parser understood about it. */
 data class IngestedMessage(
@@ -122,7 +137,7 @@ class MessageRepository(
         }
         // The same echo can arrive as an ordinary text, stored before the deliver guard existed.
         for (r in provider.readNewest(ECHO_CLEANUP_SCAN)) {
-            if (r.type != 0) continue // inbox only
+            if (r.type != Sms.MESSAGE_TYPE_INBOX) continue // inbox only
             if (r.address.isBlank() || ConversationKeys.of(r.address) !in own) continue
             android.util.Log.i("TsoSync", "removed a stored copy of our own text from ${r.address} (row ${r.id})")
             provider.delete(listOf(r.id))
@@ -174,8 +189,9 @@ class MessageRepository(
         if (rows.isEmpty()) return emptyList()
         val own = ownNumbers.keys(settings.current().ownNumber)
         // An inbox row whose sender is one of the user's own numbers is a copy of their own sent message
-        // (an MMSC echo), not mail for them: it is not indexed.
-        return rows.filter { it.box != 3 && !it.isOwnEcho(own) }.map { it.toRaw(if (it.isNotification) emptyList() else mms.parts(it.rawId), own) }
+        // (an MMSC echo), not mail for them: it is not indexed. Sent rows are not re-read in bulk either;
+        // a message we sent is refreshed in place when the platform reports its result.
+        return rows.filter { it.box != Mms.MESSAGE_BOX_SENT && !it.isOwnEcho(own) }.map { it.toRaw(if (it.isNotification) emptyList() else mms.parts(it.rawId), own) }
     }
 
     /** Re-parses messages written by an older parser revision, in small batches. */
@@ -342,7 +358,7 @@ class MessageRepository(
             if (r.type == 3) continue // drafts live only in the provider
             // An inbox text whose sender is one of the user's own numbers is their own message echoed
             // back, not mail for them; MMS copies of this kind are filtered out of [mmsToRaw].
-            if (!MessageIds.isMms(r.id) && r.type == 0 && r.address.isNotBlank() && ConversationKeys.of(r.address) in ownKeys) continue
+            if (!MessageIds.isMms(r.id) && r.type == Sms.MESSAGE_TYPE_INBOX && r.address.isNotBlank() && ConversationKeys.of(r.address) in ownKeys) continue
             // A not-yet-stored row goes where it was sent from; a row the index already knows keeps its conversation.
             val key = keyHints[r.id]?.takeIf { existing[r.id] == null } ?: ConversationKeys.of(r.address, MessageIds.isMms(r.id) && !grouped)
             keys += key
@@ -369,6 +385,23 @@ class MessageRepository(
                 isStarred = prev?.isStarred ?: false, category = category, parserVersion = PARSER_VERSION,
                 subject = r.subject ?: prev?.subject, mediaKind = kind, attachmentCount = count,
             )
+            // A fresh incoming message that is really the other side's reaction to a message of this
+            // conversation (a bare emoji, or an emoji with a quote of that message) is not shown as
+            // its own bubble. Reactions only attach to the other side's messages; when the reaction
+            // targets one of the user's own messages it is dropped. [entities] carries the batch's
+            // earlier messages, which are not in the database yet.
+            if (prev == null && !placeholder) {
+                when (val stub = toReactionStub(entity, r, key, entities)) {
+                    is ReactionStub.None -> Unit
+                    is ReactionStub.Discard -> continue
+                    is ReactionStub.Attach -> {
+                        val s = entity.copy(reaction = stub.emoji, reactionTargetId = stub.targetId)
+                        entities += s
+                        if (parsed != null) reparsed += s to parsed
+                        continue
+                    }
+                }
+            }
             entities += entity
             if (parsed != null) reparsed += entity to parsed
             if (placeholder) placeholders += entity
@@ -422,6 +455,29 @@ class MessageRepository(
             }
         }
         return ingested
+    }
+
+    /**
+     * Classifies a fresh incoming message that may be the other side's reaction to one of this
+     * conversation's messages: a quote of one of the recent messages names its target, a bare
+     * token reacts to the newest message. Reactions attach to the other side's messages only —
+     * [ReactionStub.Discard] when the target is one of the user's own, [ReactionStub.None] when
+     * the message is not a reaction at all and keeps its ordinary shape.
+     */
+    private suspend fun toReactionStub(entity: MessageEntity, r: RawSms, key: String, batch: List<MessageEntity>): ReactionStub {
+        val token = Reaction.tokenOf(r.body)
+        val (emoji, quoted) = if (token != null) token to null else Reaction.quotedOf(r.body) ?: return ReactionStub.None
+        if (entity.type != Sms.MESSAGE_TYPE_INBOX) return ReactionStub.None
+        // The batch's own earlier messages (oldest first) plus what the database already holds (newest first).
+        val fromBatch = batch.filter { it.conversationKey == key }
+        val fromDb = messages.recentIn(key, r.id, 20)
+        val target = quoted?.let { q -> (fromBatch + fromDb).firstOrNull { it.body.trim() == q } }
+            ?: fromBatch.lastOrNull() ?: fromDb.firstOrNull()
+        return when {
+            target == null -> ReactionStub.None
+            target.type == Sms.MESSAGE_TYPE_INBOX -> ReactionStub.Attach(emoji, target.id)
+            else -> ReactionStub.Discard // a reaction to one of the user's own messages is not shown
+        }
     }
 
     private suspend fun persistFacts(m: MessageEntity, p: ParsedSms) {
@@ -607,6 +663,16 @@ class MessageRepository(
     }
 
     suspend fun setStarred(id: Long, starred: Boolean) = messages.setStarred(id, starred)
+
+    /**
+     * Applies or removes the user's emoji reaction to a message. Reactions exist on the other side's
+     * messages only; one's own are left alone.
+     */
+    suspend fun setReaction(id: Long, reaction: String?) = withContext(Dispatchers.IO) {
+        val m = messages.get(id) ?: return@withContext
+        if (m.type != Sms.MESSAGE_TYPE_INBOX) return@withContext
+        messages.upsertAll(listOf(m.copy(reaction = reaction)))
+    }
 
     /** The category a conversation is filed under now, including a choice the user made; null if it is not known. */
     suspend fun categoryOf(conversationKey: String): String? = conversations.get(conversationKey)?.category

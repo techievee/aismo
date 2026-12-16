@@ -55,6 +55,10 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE conversationKey = :key AND type = 1 ORDER BY date DESC LIMIT 1")
     suspend fun newestIncomingIn(key: String): MessageEntity?
 
+    /** The conversation's recent messages (newest first), excluding [exclude] and other reaction stubs. */
+    @Query("SELECT * FROM messages WHERE conversationKey = :key AND id != :exclude AND reactionTargetId IS NULL ORDER BY date DESC, id DESC LIMIT :limit")
+    suspend fun recentIn(key: String, exclude: Long, limit: Int): List<MessageEntity>
+
     @Query("SELECT COALESCE(MAX(id), 0) FROM messages WHERE id < ${MessageIds.MMS_BASE}")
     suspend fun maxSmsId(): Long
 

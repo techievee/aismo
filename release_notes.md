@@ -4,6 +4,22 @@ The public "What's new" text for each Play release, plus the internal release na
 console. The notes must stay under 500 characters per language. A new section is added at the
 top for every release.
 
+## 0.7.9
+
+**Release name (console):** 0.7.9
+
+**Play release notes:**
+
+<en-GB>
+Tap and hold the other side's message to react with a quick emoji - the like or heart sits on the corner of the message instead of a new one, and their reactions show up the same way. Texts and pictures now share one thread by default (Settings can keep them separate), and your replies stay an ordinary SMS until you attach a picture or write something long. Everything stays on your phone - no account, no ads, no internet permission.
+</en-GB>
+<en-AU>
+Tap and hold the other side's message to react with a quick emoji - the like or heart sits on the corner of the message instead of a new one, and their reactions show up the same way. Texts and pictures now share one thread by default (Settings can keep them separate), and your replies stay an ordinary SMS until you attach a picture or write something long. Everything stays on your phone - no account, no ads, no internet permission.
+</en-AU>
+<en-IN>
+Tap and hold the other side's message to react with a quick emoji - the like or heart sits on the corner of the message instead of a new one, and their reactions show up the same way. Texts and pictures now share one thread by default (Settings can keep them separate), and your replies stay an ordinary SMS until you attach a picture or write something long. Everything stays on your phone - no account, no ads, no internet permission.
+</en-IN>
+
 ## 0.7.8
 
 **Release name (console):** 0.7.8
