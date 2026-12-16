@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PrivacyTip
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +65,20 @@ private fun openLink(context: Context, url: String) {
     try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: ActivityNotFoundException) { }
 }
 
+/**
+ * Opens the app's Play Store listing. It asks for no permission and downloads nothing: the listing
+ * is the check itself, showing "Update" when a newer version is out and "Open" when the installed
+ * one is current.
+ */
+private fun openStore(context: Context) {
+    val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(market)
+    } catch (_: ActivityNotFoundException) {
+        openLink(context, "https://play.google.com/store/apps/details?id=${context.packageName}")
+    }
+}
+
 /** The version name and code the app was built with, for example "0.3.0 (3)". */
 fun versionLabel(context: Context): String = runCatching {
     val info = context.packageManager.getPackageInfo(context.packageName, 0)
@@ -87,6 +102,7 @@ fun AboutScreen(onBack: () -> Unit, onHelp: () -> Unit, onReadme: () -> Unit, on
                 Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
             )
             SettingsGroup("Help and information", Icons.Filled.Info, SettingsAccent.General) {
+                NavRow(Icons.Filled.SystemUpdate, SettingsAccent.General, "Check for updates", "Opens the Play Store listing, which shows Update when a newer version is out and Open when you are current.") { openStore(context) }
                 NavRow(Icons.AutoMirrored.Filled.HelpOutline, SettingsAccent.General, "Help and FAQ", "How to do things, and what to try when something does not work", chevron = true, onClick = onHelp)
                 NavRow(Icons.AutoMirrored.Filled.MenuBook, SettingsAccent.Organizer, "Read me", "What aismo is, what it can do, and its limits", chevron = true, onClick = onReadme)
                 NavRow(Icons.Filled.PrivacyTip, SettingsAccent.Codes, "Privacy and permissions", "What stays on your phone, and why each permission is asked for", chevron = true, onClick = onPrivacy)

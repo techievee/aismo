@@ -11,13 +11,13 @@ top for every release.
 **Play release notes:**
 
 <en-GB>
-Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. Everything stays on your phone - no account, no ads, no internet permission.
+Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. You can also check for updates from About, which opens the Play Store. Everything stays on your phone - no account, no ads, no internet permission.
 </en-GB>
 <en-AU>
-Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. Everything stays on your phone - no account, no ads, no internet permission.
+Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. You can also check for updates from About, which opens the Play Store. Everything stays on your phone - no account, no ads, no internet permission.
 </en-AU>
 <en-IN>
-Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. Everything stays on your phone - no account, no ads, no internet permission.
+Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. You can also check for updates from About, which opens the Play Store. Everything stays on your phone - no account, no ads, no internet permission.
 </en-IN>
 
 ## 0.7.10
