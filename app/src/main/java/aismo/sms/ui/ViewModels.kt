@@ -340,8 +340,21 @@ class ThreadViewModel(private val c: AppContainer, val key: String) : ViewModel(
     }
     fun star(id: Long, starred: Boolean) = viewModelScope.launch { c.repository.setStarred(id, starred) }
 
-    /** Applies the chosen emoji reaction to a message, or removes it when the same one is chosen again. */
-    fun reaction(id: Long, emoji: String?) = viewModelScope.launch { c.repository.setReaction(id, emoji) }
+    /**
+     * Applies the chosen emoji reaction to a message (or removes it when the same one is chosen
+     * again), and sends the other side a small `emoji "their message"` text: another aismo renders
+     * it as a reaction on that message, and every other app shows it as a short like note.
+     */
+    fun reaction(id: Long, emoji: String?) = viewModelScope.launch {
+        c.repository.setReaction(id, emoji)
+        if (emoji == null) return@launch
+        val m = c.db.messages().get(id) ?: return@launch
+        val quoted = if (m.body.isNotBlank()) m.body.trim() else if (m.isMms) "Media message" else ""
+        when (val r = c.outgoing.send(listOf(m.address), "$emoji \"$quoted\"", emptyList(), selectedSubId.value, key)) {
+            is SendOutcome.Sent -> Unit
+            is SendOutcome.Failed -> notice.value = "Couldn't send the reaction: ${r.reason}"
+        }
+    }
     fun markUnread() = viewModelScope.launch { c.repository.markConversationUnread(key) }
     fun mute(muted: Boolean) = viewModelScope.launch { c.repository.setMuted(key, muted) }
     fun pin(pinned: Boolean) = viewModelScope.launch { c.repository.setPinned(key, pinned) }

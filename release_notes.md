@@ -4,6 +4,22 @@ The public "What's new" text for each Play release, plus the internal release na
 console. The notes must stay under 500 characters per language. A new section is added at the
 top for every release.
 
+## 0.7.10
+
+**Release name (console):** 0.7.10
+
+**Play release notes:**
+
+<en-GB>
+Reactions now reach the other side: when you like a message, they get a short note like '👍 "your message"', and in aismo the same icon appears on that message's corner - their likes show on yours the same way. Holding a picture now opens the quick reactions instead of the picture. Everything stays on your phone - no account, no ads, no internet permission.
+</en-GB>
+<en-AU>
+Reactions now reach the other side: when you like a message, they get a short note like '👍 "your message"', and in aismo the same icon appears on that message's corner - their likes show on yours the same way. Holding a picture now opens the quick reactions instead of the picture. Everything stays on your phone - no account, no ads, no internet permission.
+</en-AU>
+<en-IN>
+Reactions now reach the other side: when you like a message, they get a short note like '👍 "your message"', and in aismo the same icon appears on that message's corner - their likes show on yours the same way. Holding a picture now opens the quick reactions instead of the picture. Everything stays on your phone - no account, no ads, no internet permission.
+</en-IN>
+
 ## 0.7.9
 
 **Release name (console):** 0.7.9

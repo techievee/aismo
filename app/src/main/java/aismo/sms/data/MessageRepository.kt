@@ -41,10 +41,8 @@ private sealed interface ReactionStub {
     /** Not a reaction at all. */
     data object None : ReactionStub
 
-    /** A reaction to one of the user's own messages: not shown anywhere. */
-    data object Discard : ReactionStub
-
-    /** A reaction that attaches its emoji to the other side's message [targetId]. */
+    /** A reaction that attaches its emoji to the message [targetId] — the sender's own message, so the
+     * like is reflected for them. */
     data class Attach(val emoji: String, val targetId: Long) : ReactionStub
 }
 
@@ -387,13 +385,12 @@ class MessageRepository(
             )
             // A fresh incoming message that is really the other side's reaction to a message of this
             // conversation (a bare emoji, or an emoji with a quote of that message) is not shown as
-            // its own bubble. Reactions only attach to the other side's messages; when the reaction
-            // targets one of the user's own messages it is dropped. [entities] carries the batch's
+            // its own bubble: the emoji is attached to the message it reacts to, whatever side that
+            // message is on, so the like is reflected for its sender. [entities] carries the batch's
             // earlier messages, which are not in the database yet.
             if (prev == null && !placeholder) {
                 when (val stub = toReactionStub(entity, r, key, entities)) {
                     is ReactionStub.None -> Unit
-                    is ReactionStub.Discard -> continue
                     is ReactionStub.Attach -> {
                         val s = entity.copy(reaction = stub.emoji, reactionTargetId = stub.targetId)
                         entities += s
@@ -460,9 +457,8 @@ class MessageRepository(
     /**
      * Classifies a fresh incoming message that may be the other side's reaction to one of this
      * conversation's messages: a quote of one of the recent messages names its target, a bare
-     * token reacts to the newest message. Reactions attach to the other side's messages only —
-     * [ReactionStub.Discard] when the target is one of the user's own, [ReactionStub.None] when
-     * the message is not a reaction at all and keeps its ordinary shape.
+     * token reacts to the newest message. [ReactionStub.None] when the message is not a reaction
+     * at all and keeps its ordinary shape.
      */
     private suspend fun toReactionStub(entity: MessageEntity, r: RawSms, key: String, batch: List<MessageEntity>): ReactionStub {
         val token = Reaction.tokenOf(r.body)
@@ -473,11 +469,7 @@ class MessageRepository(
         val fromDb = messages.recentIn(key, r.id, 20)
         val target = quoted?.let { q -> (fromBatch + fromDb).firstOrNull { it.body.trim() == q } }
             ?: fromBatch.lastOrNull() ?: fromDb.firstOrNull()
-        return when {
-            target == null -> ReactionStub.None
-            target.type == Sms.MESSAGE_TYPE_INBOX -> ReactionStub.Attach(emoji, target.id)
-            else -> ReactionStub.Discard // a reaction to one of the user's own messages is not shown
-        }
+        return if (target == null) ReactionStub.None else ReactionStub.Attach(emoji, target.id)
     }
 
     private suspend fun persistFacts(m: MessageEntity, p: ParsedSms) {

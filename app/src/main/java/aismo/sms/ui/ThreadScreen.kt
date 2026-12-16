@@ -458,7 +458,7 @@ private fun MessageBubble(
                         PendingMmsContent(m, download, onDownload)
                     } else {
                         m.subject?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-                        if (attachments.isNotEmpty()) AttachmentContent(attachments, onOpenAttachment)
+                        if (attachments.isNotEmpty()) AttachmentContent(attachments, onOpenAttachment, onLongClick = onLongClick)
                         val text = if (m.subject != null && m.body.startsWith(m.subject + "\n")) m.body.removePrefix(m.subject + "\n") else if (m.body == m.subject) "" else m.body
                         if (text.isNotBlank()) Text(linkified(text), style = MaterialTheme.typography.bodyLarge)
                         TranslationBlock(translations)

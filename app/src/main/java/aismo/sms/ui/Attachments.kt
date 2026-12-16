@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -158,13 +159,20 @@ fun formatSize(bytes: Long): String = when {
     else -> String.format("%.1f MB", bytes / 1024.0 / 1024.0)
 }
 
-/** The attachments of one received or sent MMS, shown inside its bubble. */
+/** The attachments of one received or sent MMS, shown inside its bubble. [onLongClick] is what the
+ * surrounding bubble does on a long press (the reaction bar); it takes priority over opening the
+ * attachment, so a hold on the picture reacts instead of leaving the app. */
 @Composable
-fun AttachmentContent(attachments: List<AttachmentEntity>, onOpen: (AttachmentEntity) -> Unit, modifier: Modifier = Modifier) {
+fun AttachmentContent(
+    attachments: List<AttachmentEntity>,
+    onOpen: (AttachmentEntity) -> Unit,
+    onLongClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (a in attachments) {
             when (a.kind) {
-                "image", "video" -> MediaThumbnail(a, onOpen)
+                "image", "video" -> MediaThumbnail(a, onOpen, onLongClick)
                 else -> AssistChip(
                     onClick = { onOpen(a) },
                     leadingIcon = { Icon(iconFor(a.kind), null) },
@@ -176,10 +184,10 @@ fun AttachmentContent(attachments: List<AttachmentEntity>, onOpen: (AttachmentEn
 }
 
 @Composable
-private fun MediaThumbnail(a: AttachmentEntity, onOpen: (AttachmentEntity) -> Unit) {
+private fun MediaThumbnail(a: AttachmentEntity, onOpen: (AttachmentEntity) -> Unit, onLongClick: () -> Unit = {}) {
     val bmp by rememberStoredThumbnail(a.partId, a.mime, targetPx = 720)
     Box(
-        Modifier.clip(RoundedCornerShape(12.dp)).clickable { onOpen(a) }.heightIn(min = 72.dp, max = 260.dp),
+        Modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = { onOpen(a) }, onLongClick = onLongClick).heightIn(min = 72.dp, max = 260.dp),
         contentAlignment = Alignment.Center,
     ) {
         val b = bmp
