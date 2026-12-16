@@ -38,8 +38,10 @@ data class MessageEntity(
     /** The emoji the user reacted to this message with; null for none. */
     val reaction: String? = null,
     /**
-     * Set when this message is the other side's reaction to a message of the conversation: it is not
-     * shown as its own bubble, and [reaction] is rendered at the bottom of the target message.
+     * Set when this message is a reaction note rather than ordinary mail: the other side's reaction
+     * to a message of the conversation, or the small note this app sent out for the user's own
+     * reaction. It is not shown as its own bubble, and [reaction] is rendered at the bottom of the
+     * target message — for the user's note, faded until the note's delivery is confirmed.
      */
     val reactionTargetId: Long? = null,
 ) {

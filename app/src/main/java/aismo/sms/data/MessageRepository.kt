@@ -383,12 +383,12 @@ class MessageRepository(
                 isStarred = prev?.isStarred ?: false, category = category, parserVersion = PARSER_VERSION,
                 subject = r.subject ?: prev?.subject, mediaKind = kind, attachmentCount = count,
             )
-            // A fresh incoming message that is really the other side's reaction to a message of this
-            // conversation (a bare emoji, or an emoji with a quote of that message) is not shown as
-            // its own bubble: the emoji is attached to the message it reacts to, whatever side that
-            // message is on, so the like is reflected for its sender. [entities] carries the batch's
-            // earlier messages, which are not in the database yet.
-            if (prev == null && !placeholder) {
+            // A reaction note (the other side's reaction, or the note this app sent for the user's
+            // own) is not shown as its own bubble: the emoji is attached to the message it reacts to,
+            // whatever side that message is on, so the like is reflected for its sender. A row that is
+            // already one of these is classified again on a re-parse, so the note survives it.
+            // [entities] carries the batch's earlier messages, which are not in the database yet.
+            if (!placeholder && (prev == null || prev.reactionTargetId != null)) {
                 when (val stub = toReactionStub(entity, r, key, entities)) {
                     is ReactionStub.None -> Unit
                     is ReactionStub.Attach -> {
@@ -455,21 +455,35 @@ class MessageRepository(
     }
 
     /**
-     * Classifies a fresh incoming message that may be the other side's reaction to one of this
-     * conversation's messages: a quote of one of the recent messages names its target, a bare
-     * token reacts to the newest message. [ReactionStub.None] when the message is not a reaction
-     * at all and keeps its ordinary shape.
+     * Classifies a message that may be a reaction note rather than ordinary mail. Two forms: the
+     * other side's reaction, arriving as a small message (a bare emoji, or an emoji with a quote
+     * of its target), and a note this app sent out for the user's own reaction (an emoji with a
+     * quote). A quote names the target; a bare token reacts to the newest message.
+     * [ReactionStub.None] when the message is not a reaction and keeps its ordinary shape.
      */
     private suspend fun toReactionStub(entity: MessageEntity, r: RawSms, key: String, batch: List<MessageEntity>): ReactionStub {
-        val token = Reaction.tokenOf(r.body)
-        val (emoji, quoted) = if (token != null) token to null else Reaction.quotedOf(r.body) ?: return ReactionStub.None
-        if (entity.type != Sms.MESSAGE_TYPE_INBOX) return ReactionStub.None
         // The batch's own earlier messages (oldest first) plus what the database already holds (newest first).
         val fromBatch = batch.filter { it.conversationKey == key }
         val fromDb = messages.recentIn(key, r.id, 20)
-        val target = quoted?.let { q -> (fromBatch + fromDb).firstOrNull { it.body.trim() == q } }
-            ?: fromBatch.lastOrNull() ?: fromDb.firstOrNull()
-        return if (target == null) ReactionStub.None else ReactionStub.Attach(emoji, target.id)
+        if (entity.type == Sms.MESSAGE_TYPE_INBOX) {
+            val token = Reaction.tokenOf(r.body)
+            val (emoji, quoted) = if (token != null) token to null else Reaction.quotedOf(r.body) ?: return ReactionStub.None
+            val target = quoted?.let { q -> (fromBatch + fromDb).firstOrNull { it.body.trim() == q } }
+                ?: fromBatch.lastOrNull() ?: fromDb.firstOrNull()
+            return if (target == null) ReactionStub.None else ReactionStub.Attach(emoji, target.id)
+        }
+        // A note this app sent for the user's reaction. It is hidden only when the quoted message is
+        // one the user actually reacted to (the reaction is recorded on that message), so a message
+        // typed by hand in the same shape stays visible as ordinary mail.
+        if (entity.type == Sms.MESSAGE_TYPE_SENT || entity.type == Sms.MESSAGE_TYPE_OUTBOX || entity.type == Sms.MESSAGE_TYPE_QUEUED) {
+            val (emoji, quoted) = Reaction.quotedOf(r.body) ?: return ReactionStub.None
+            if (quoted.isNullOrBlank()) return ReactionStub.None
+            val target = (fromBatch + fromDb).firstOrNull {
+                it.reaction != null && (it.body.trim() == quoted || (quoted == "Media message" && it.isMms && it.body.isBlank()))
+            }
+            return if (target == null) ReactionStub.None else ReactionStub.Attach(emoji, target.id)
+        }
+        return ReactionStub.None
     }
 
     private suspend fun persistFacts(m: MessageEntity, p: ParsedSms) {

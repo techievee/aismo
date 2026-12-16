@@ -18,8 +18,8 @@ android {
         applicationId = "aismo.sms"
         minSdk = 29
         targetSdk = 37
-        versionCode = 19
-        versionName = "0.7.10"
+        versionCode = 20
+        versionName = "0.7.11"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // ONNX Runtime ships about 15 MB of native code per architecture. Override with -Pabis=arm64-v8a for a phone-only build.

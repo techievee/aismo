@@ -71,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,13 +113,14 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
     val vm = containerViewModel(key = "thread:$key") { ThreadViewModel(it, key) }
     val conversation by vm.conversation.collectAsStateWithLifecycle()
     val messages by vm.messages.collectAsStateWithLifecycle()
-    // A message that is only the other side's reaction to another one is not shown as its own bubble;
-    // its emoji is rendered at the bottom of the message it reacts to.
+    // A message that is only a reaction note — the other side's reaction, or the note this app sent
+    // out for the user's own reaction — is not shown as its own bubble; its emoji is rendered at the
+    // bottom of the message it reacts to.
     val visible = remember(messages) { messages.filter { it.reactionTargetId == null } }
     val reactionsByTarget = remember(messages) {
         messages.filter { it.reactionTargetId != null && it.reaction != null }
             .groupBy { it.reactionTargetId!! }
-            .mapValues { (_, stubs) -> stubs.mapNotNull { it.reaction } }
+            .mapValues { (_, stubs) -> stubs.map { chipFor(it) } }
     }
     val facts by vm.facts.collectAsStateWithLifecycle()
     val quickReplies by vm.quickReplies.collectAsStateWithLifecycle()
@@ -276,7 +278,7 @@ fun ThreadScreen(key: String, addressHint: String?, onBack: () -> Unit, onOpenSe
                             attachments = facts.attachments[m.id].orEmpty(),
                             translations = translations[m.id].orEmpty(),
                             download = facts.downloads[m.id],
-                            reactions = m.reaction?.let { listOf(it) }.orEmpty() + reactionsByTarget[m.id].orEmpty(),
+                            reactions = reactionsFor(m, reactionsByTarget[m.id].orEmpty()),
                             onOpenAttachment = openAttachment,
                             onDownload = { vm.download(m.id) },
                             onSendAsText = if (m.isMms && m.type == Telephony.Sms.MESSAGE_TYPE_FAILED && m.attachmentCount == 0 && !isGroup && m.body.isNotBlank()) { { vm.resendAsText(m.id) } } else null,
@@ -420,6 +422,29 @@ private fun DayHeader(label: String) {
     }
 }
 
+/**
+ * A reaction chip rendered on the corner of a message. [own] marks the user's own reaction, which
+ * rides on a small note sent to the other side; [delivered] is true once that note is confirmed. A
+ * reaction the other side sent is always delivered: it arrived.
+ */
+private data class ReactionChip(val emoji: String, val own: Boolean, val delivered: Boolean)
+
+/** The chip state of one reaction note: a note this app sent out (its delivery status fades or
+ * solidifies the chip) or the other side's reaction (always delivered). */
+private fun chipFor(m: MessageEntity): ReactionChip {
+    val own = m.type == Telephony.Sms.MESSAGE_TYPE_SENT || m.type == Telephony.Sms.MESSAGE_TYPE_OUTBOX || m.type == Telephony.Sms.MESSAGE_TYPE_QUEUED
+    return ReactionChip(m.reaction!!, own, if (own) m.status == Telephony.Sms.STATUS_COMPLETE else true)
+}
+
+/** The chips a message shows: the user's own reaction first — faded until its note is delivered,
+ * solid after — then the reactions the other side sent. */
+private fun reactionsFor(m: MessageEntity, stubs: List<ReactionChip>): List<ReactionChip> {
+    val own = m.reaction?.let { e ->
+        ReactionChip(e, true, stubs.any { it.own && it.emoji == e && it.delivered })
+    }
+    return (own?.let { listOf(it) }.orEmpty()) + stubs.filter { !it.own }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(
@@ -430,7 +455,7 @@ private fun MessageBubble(
     attachments: List<AttachmentEntity>,
     translations: List<TranslationEntity>,
     download: MmsDownloadEntity?,
-    reactions: List<String>,
+    reactions: List<ReactionChip>,
     onOpenAttachment: (AttachmentEntity) -> Unit,
     onDownload: () -> Unit,
     onSendAsText: (() -> Unit)?,
@@ -490,14 +515,16 @@ private fun MessageBubble(
                         .offset(x = 10.dp, y = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    reactions.forEach { emoji ->
+                    reactions.forEach { chip ->
                         Surface(
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.size(24.dp),
+                            // The user's own reaction rides on a small sent note: faded until that note
+                            // is confirmed delivered, solid once it is.
+                            modifier = Modifier.size(24.dp).alpha(if (chip.delivered) 1f else 0.45f),
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(emoji, fontSize = 14.sp)
+                                Text(chip.emoji, fontSize = 14.sp)
                             }
                         }
                     }

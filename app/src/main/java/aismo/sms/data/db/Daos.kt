@@ -18,7 +18,8 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE conversationKey = :key ORDER BY date DESC, id DESC LIMIT :limit")
     fun latest(key: String, limit: Int): Flow<List<MessageEntity>>
 
-    @Query("SELECT * FROM messages WHERE conversationKey = :key ORDER BY date DESC, id DESC LIMIT 1")
+    /** The newest message that shows as one of its own; reaction notes (either side's) are skipped. */
+    @Query("SELECT * FROM messages WHERE conversationKey = :key AND reactionTargetId IS NULL ORDER BY date DESC, id DESC LIMIT 1")
     suspend fun newestIn(key: String): MessageEntity?
 
     @Query("SELECT COUNT(*) FROM messages WHERE conversationKey = :key")

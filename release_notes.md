@@ -4,6 +4,22 @@ The public "What's new" text for each Play release, plus the internal release na
 console. The notes must stay under 500 characters per language. A new section is added at the
 top for every release.
 
+## 0.7.11
+
+**Release name (console):** 0.7.11
+
+**Play release notes:**
+
+<en-GB>
+Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. Everything stays on your phone - no account, no ads, no internet permission.
+</en-GB>
+<en-AU>
+Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. Everything stays on your phone - no account, no ads, no internet permission.
+</en-AU>
+<en-IN>
+Your like no longer appears as its own message: the small note it sends stays out of the thread, and the icon on the message stays light until the like reaches the other side, then turns solid. Everything stays on your phone - no account, no ads, no internet permission.
+</en-IN>
+
 ## 0.7.10
 
 **Release name (console):** 0.7.10
